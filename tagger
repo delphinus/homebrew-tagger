@@ -1496,7 +1496,7 @@ class Tagger:
                     if "disk" in audio.tags:
                         tags["disc"] = audio.tags["disk"][0][0]
                     if "cpil" in audio.tags:
-                        tags["compilation"] = bool(audio.tags["cpil"][0])
+                        tags["compilation"] = bool(audio.tags["cpil"])
 
                     # Artwork
                     if "covr" in audio.tags:
@@ -1720,7 +1720,7 @@ class Tagger:
                 if tags.get("disc"):
                     audio.tags["disk"] = [(tags["disc"], 0)]
                 if tags.get("compilation") is not None:
-                    audio.tags["cpil"] = [tags["compilation"]]
+                    audio.tags["cpil"] = bool(tags["compilation"])
 
                 # Comment
                 if tags.get("comment"):
