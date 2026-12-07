@@ -6,8 +6,8 @@ class Tagger < Formula
 
   desc "Audio file tag and filename manager using mutagen"
   homepage "https://github.com/delphinus/homebrew-tagger"
-  url "https://github.com/delphinus/homebrew-tagger/archive/refs/tags/v1.25.7.tar.gz"
-  sha256 "3faf71dc3ff2fa8cc2ee4f9b4c7d4888cbd7bd23afed3ca92a28d9c176a0eb21"
+  url "https://github.com/delphinus/homebrew-tagger/archive/refs/tags/v1.25.8.tar.gz"
+  sha256 "f4920f8f45761b35829676beee94552d821109ea1b698e6a29cdc60c32196bb5"
   license "MIT"
 
   depends_on "ffmpeg"
