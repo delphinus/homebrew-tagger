@@ -37,15 +37,13 @@
 
    **✅ REQUIRED: Use GitHub Actions Release Workflow**
    ```
-   1. Go to Actions → Release → Run workflow
-   2. Enter the new version number (e.g., 1.15.9)
-   3. The workflow automatically:
-      - Updates version in tagger, setup.py, and man pages (both English and Japanese)
-      - Commits the version bump
-      - Creates and pushes the tag
-      - Creates GitHub release
-      - Updates Homebrew formula with correct SHA256
+   gh workflow run release.yml --repo delphinus/homebrew-tagger -f version=1.15.9
    ```
+   Then wait; everything else is automatic (details in `.github/workflows/RELEASE.md`):
+   - `release.yml` opens the version bump PR (tagger, setup.py, both man pages) with auto-merge
+   - After CI passes and it merges, `publish.yml` creates the tag and the GitHub release
+   - `publish.yml` then opens the formula PR (url + SHA256) with auto-merge
+   - Both workflows act as a GitHub App (`RELEASE_APP_ID` / `RELEASE_APP_PRIVATE_KEY`), so their PRs and tags trigger CI and validate-tag.yml
 
    **Why this workflow is mandatory:**
    - Ensures all version numbers are updated consistently
@@ -312,11 +310,9 @@ When a PR is merged to main, automatically proceed through the entire release wo
 ✓ **REQUIRED: Complete Release Process**
 1. Merge PR after all CI tests pass
 2. Determine next version number (check latest release, increment appropriately)
-3. Create git tag with version number (e.g., `v1.15.2`)
-4. Push tag to GitHub
-5. Create GitHub release with tag
-6. Update Homebrew formula with new SHA256 if needed
-7. Report completion to user
+3. Run the Release workflow with that version (see "Release Process" above). Do not create tags or releases by hand.
+4. Watch until the version bump PR, the tag, the GitHub release, and the formula PR are all done
+5. Report completion to user
 
 ❌ **FORBIDDEN:**
 - Waiting for user instruction to proceed with release
@@ -338,14 +334,8 @@ gh release list --limit 1
 # 2. Determine next version (patch/minor/major)
 # Based on commit messages and changes
 
-# 3. Create and push tag
-git tag v1.X.Y
-git push origin v1.X.Y
-
-# 4. Create GitHub release
-gh release create v1.X.Y --generate-notes
-
-# 5. Update formula if needed (for Homebrew packages)
+# 3. Run the Release workflow; publish.yml does the tag, release, and formula PR
+gh workflow run release.yml --repo delphinus/homebrew-tagger -f version=1.X.Y
 ```
 
 **Proactive status reporting:**
