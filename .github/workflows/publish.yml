@@ -1,0 +1,126 @@
+name: Publish
+
+# Runs after a version bump reaches main (see release.yml). If the version in
+# `tagger` has no tag yet, it tags the merge commit, creates the GitHub
+# release, and opens the formula update PR with auto-merge.
+#
+# Tags and PRs are created with a GitHub App token so that validate-tag.yml
+# and the PR checks run; events from GITHUB_TOKEN do not trigger workflows.
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'tagger' ]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Read version
+      id: version
+      run: |
+        VERSION=$(grep -E '^__version__' tagger | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+        echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+        if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
+          echo "v${VERSION} already exists; nothing to publish"
+          echo "exists=true" >> "${GITHUB_OUTPUT}"
+        else
+          echo "exists=false" >> "${GITHUB_OUTPUT}"
+        fi
+
+    - name: Create GitHub App token
+      if: steps.version.outputs.exists == 'false'
+      id: app
+      uses: actions/create-github-app-token@v2
+      with:
+        app-id: ${{ vars.RELEASE_APP_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+    - name: Create tag and GitHub release
+      if: steps.version.outputs.exists == 'false'
+      env:
+        GH_TOKEN: ${{ steps.app.outputs.token }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+          -f ref="refs/tags/v${VERSION}" -f sha="${GITHUB_SHA}" >/dev/null
+        gh release create "v${VERSION}" --repo "${GITHUB_REPOSITORY}" \
+          --verify-tag --generate-notes --title "v${VERSION}"
+
+    - name: Compute tarball SHA256
+      if: steps.version.outputs.exists == 'false'
+      id: sha
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        URL="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/v${VERSION}.tar.gz"
+        curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o release.tar.gz "${URL}"
+        SHA=$(sha256sum release.tar.gz | cut -d' ' -f1)
+        rm release.tar.gz
+        echo "sha256=${SHA}" >> "${GITHUB_OUTPUT}"
+        echo "SHA256: ${SHA}"
+
+    - name: Update formula
+      if: steps.version.outputs.exists == 'false'
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+        SHA256: ${{ steps.sha.outputs.sha256 }}
+      run: |
+        python3 - <<'PY'
+        import os, re
+        version, sha = os.environ["VERSION"], os.environ["SHA256"]
+        lines = open("tagger.rb", encoding="utf-8").read().split("\n")
+        url_re = re.compile(r'^(\s*url ")(https://github\.com/[^"]+/archive/refs/tags/)v[0-9.]+(\.tar\.gz")$')
+        idx = next(i for i, l in enumerate(lines) if url_re.match(l))
+        lines[idx] = url_re.sub(rf'\g<1>\g<2>v{version}\g<3>', lines[idx])
+        if not re.match(r'^\s*sha256 "[0-9a-f]{64}"$', lines[idx + 1]):
+            raise SystemExit("sha256 line not found right after the url line")
+        lines[idx + 1] = re.sub(r'"[0-9a-f]{64}"', f'"{sha}"', lines[idx + 1])
+        open("tagger.rb", "w", encoding="utf-8").write("\n".join(lines))
+        PY
+        git diff tagger.rb
+
+    - name: Open formula PR with auto-merge
+      if: steps.version.outputs.exists == 'false'
+      env:
+        GH_TOKEN: ${{ steps.app.outputs.token }}
+        APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        VERSION: ${{ steps.version.outputs.version }}
+        SHA256: ${{ steps.sha.outputs.sha256 }}
+      run: |
+        BOT_ID=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+        git config user.name "${APP_SLUG}[bot]"
+        git config user.email "${BOT_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
+        git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+        BRANCH_NAME="formula/v${VERSION}"
+        git checkout -b "${BRANCH_NAME}"
+        git add tagger.rb
+        git commit -m "chore: update tagger.rb with v${VERSION} SHA256"
+        git push origin "${BRANCH_NAME}"
+
+        PR_URL=$(gh pr create \
+          --title "chore: update tagger.rb with v${VERSION} SHA256" \
+          --body "Update Homebrew formula for v${VERSION} release with SHA256: \`${SHA256}\`" \
+          --base main \
+          --head "${BRANCH_NAME}")
+        gh pr merge "${PR_URL}" --auto --squash --delete-branch
+
+        {
+          echo "### Released v${VERSION}"
+          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}"
+          echo "- Formula PR (auto-merge): ${PR_URL}"
+        } >> "${GITHUB_STEP_SUMMARY}"
