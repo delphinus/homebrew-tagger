@@ -1264,3 +1264,59 @@ class TestYouTubeThumbnailIntegration:
         width, height = output_img.size
         assert width == height, f"Image should be square, got {width}x{height}"
         assert width == 720, f"Expected width 720 (cropped from 1280x720), got {width}"
+
+
+class TestCompilationFlag:
+    """compilation: false must clear the flag, not set it"""
+
+    def setup_method(self):
+        self.test_dir = tempfile.mkdtemp()
+        self.fixtures_dir = Path(__file__).parent / "fixtures"
+
+    def teardown_method(self):
+        shutil.rmtree(self.test_dir)
+
+    def _apply(self, ext, compilation):
+        shutil.copy(
+            self.fixtures_dir / f"dummy.{ext}", Path(self.test_dir) / f"test.{ext}"
+        )
+        yaml_config = {
+            "defaults": {"album": "Test Album", "compilation": compilation},
+            "files": [
+                {
+                    "filename": f"test.{ext}",
+                    "track": 1,
+                    "artist": "Test Artist",
+                    "title": "Test Title",
+                }
+            ],
+        }
+        with open(Path(self.test_dir) / "test.yaml", "w") as f:
+            yaml.dump(yaml_config, f)
+        os.chdir(self.test_dir)
+        tagger = Tagger(execute=True)
+        tagger.apply_yaml("test.yaml")
+        out = Path(f"01 Test Artist - Test Title.{ext}")
+        return tagger, out
+
+    def test_m4a_compilation_false(self):
+        from mutagen.mp4 import MP4
+
+        tagger, out = self._apply("m4a", False)
+        assert MP4(out).tags.get("cpil") is False
+        assert tagger.read_tags(out)["compilation"] is False
+
+    def test_m4a_compilation_true(self):
+        from mutagen.mp4 import MP4
+
+        tagger, out = self._apply("m4a", True)
+        assert MP4(out).tags.get("cpil") is True
+        assert tagger.read_tags(out)["compilation"] is True
+
+    def test_mp3_compilation_false(self):
+        tagger, out = self._apply("mp3", False)
+        assert tagger.read_tags(out)["compilation"] is False
+
+    def test_mp3_compilation_true(self):
+        tagger, out = self._apply("mp3", True)
+        assert tagger.read_tags(out)["compilation"] is True
