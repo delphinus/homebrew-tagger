@@ -43,7 +43,7 @@
    - `release.yml` opens the version bump PR (tagger, setup.py, both man pages) with auto-merge
    - After CI passes and it merges, `publish.yml` creates the tag and the GitHub release
    - `publish.yml` then opens the formula PR (url + SHA256) with auto-merge
-   - Both workflows act as a GitHub App (`RELEASE_APP_ID` / `RELEASE_APP_PRIVATE_KEY`), so their PRs and tags trigger CI and validate-tag.yml
+   - Both workflows act as a GitHub App (`RELEASE_APP_CLIENT_ID` / `RELEASE_APP_PRIVATE_KEY`), so their PRs and tags trigger CI and validate-tag.yml
 
    **Why this workflow is mandatory:**
    - Ensures all version numbers are updated consistently
