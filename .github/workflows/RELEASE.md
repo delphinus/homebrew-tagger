@@ -13,13 +13,14 @@ A GitHub App token is used instead of `GITHUB_TOKEN` because PRs and tags create
 
 The repository needs:
 
-- Variable `RELEASE_APP_ID`: the App ID of the release GitHub App
+- Variable `RELEASE_APP_CLIENT_ID`: the Client ID of the release GitHub App
 - Secret `RELEASE_APP_PRIVATE_KEY`: a private key (`.pem`) of that App
 
 The App must be installed on this repository with these repository permissions:
 
 - **Contents**: Read and write
 - **Pull requests**: Read and write
+- **Workflows**: Read and write (needed to tag a release when the commits since the previous release change a workflow file)
 - **Metadata**: Read-only (selected automatically)
 
 ## How to Release
@@ -61,7 +62,7 @@ Follow [Semantic Versioning](https://semver.org/):
 
 ### "Create GitHub App token" fails
 
-Check that `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` are set, that the key belongs to that App and has not been deleted, and that the App is still installed on this repository.
+Check that `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` are set, that the key belongs to that App and has not been deleted, and that the App is still installed on this repository.
 
 ### A PR does not merge
 
